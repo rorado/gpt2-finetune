@@ -1,6 +1,7 @@
 from transformers import (
     AutoModelForCausalLM,
-    DataCollatorForLanguageModeling
+    DataCollatorForLanguageModeling,
+    AutoTokenizer
 )
 
 from torch.optim import AdamW
@@ -11,62 +12,35 @@ from tokenizer import get_tokenizer
 from dataset import get_dataset
 
 
-# --------------------
-# Device
-# --------------------
-
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
-print("device:", device)
+model_name = "Qwen/Qwen2.5-0.5B-Instruct"
 
+tokenizer = AutoTokenizer.from_pretrained(model_name)
+model = AutoModelForCausalLM.from_pretrained(model_name)
 
-# --------------------
-# Load tokenizer
-# --------------------
-
-tokenizer = get_tokenizer()
-
-
-# --------------------
-# Load model
-# --------------------
-
-model = AutoModelForCausalLM.from_pretrained(
-    "gpt2"
-)
 
 model.to(device)
-
 model.train()
-
 print("model loaded")
 
+if tokenizer.pad_token is None:
+    tokenizer.pad_token = tokenizer.eos_token
 
-# --------------------
-# Optimizer
-# --------------------
+model.config.pad_token_id = tokenizer.pad_token_id
+
 
 optimizer = AdamW(
     model.parameters(),
-    lr=5e-4
+    lr=5e-5
 )
-
-
-# --------------------
-# Dataset
-# --------------------
 
 dataset = get_dataset()
 
 
-# --------------------
-# Tokenization
-# --------------------
-
-def tokenize(example):
-
+def tokenize(data):
     return tokenizer(
-        example["text"],
+        data["text"],
         truncation=True,
         max_length=128
     )
@@ -77,27 +51,14 @@ dataset = dataset.map(
     batched=True
 )
 
-# Remove original text
-
 dataset = dataset.remove_columns(
     ["text"]
 )
-
-print("dataset", dataset)
-
-# --------------------
-# Data collator
-# --------------------
 
 data_collator = DataCollatorForLanguageModeling(
     tokenizer=tokenizer,
     mlm=False
 )
-
-
-# --------------------
-# DataLoader
-# --------------------
 
 loader = DataLoader(
     dataset["train"],
@@ -107,97 +68,49 @@ loader = DataLoader(
 )
 
 
-# --------------------
-# Training
-# --------------------
+total_loss = 0
+for step, batch in enumerate(loader):
+    print("Step:", step)
 
-epochs = 3
+    batch = {
+        key: value.to(device)
+        for key, value in batch.items()
+    }
+    print("1")
 
+    outputs = model(**batch)
+    print("2")
 
-for epoch in range(epochs):
+    loss = outputs.loss
+    print("3")
 
-    # print("----------------")
-    # print("epoch:", epoch)
-
-
-    total_loss = 0
-
-
-    for step, batch in enumerate(loader):
-
-        # print(
-        #     "step:",
-        #     step
-        # )
+    loss.backward()
+    print("4")
 
 
-        # move batch to device
+    optimizer.step()
+    print("5")
 
-        batch = {
-            key: value.to(device)
-            for key, value in batch.items()
-        }
-
-
-        # forward
-
-        outputs = model(
-            **batch
-        )
+    optimizer.zero_grad()
+    print("6")
 
 
-        loss = outputs.loss
+save_path = "./my-qwen-model"
+
+model.save_pretrained(
+    save_path
+)
 
 
-        # print(
-        #     "loss:",
-        #     loss.item()
-        # )
+tokenizer.save_pretrained(
+    save_path
+)
 
 
-        total_loss += loss.item()
-
-
-        # backward
-
-        loss.backward()
-
-
-        # update weights
-
-        optimizer.step()
-
-
-        # clear gradients
-
-        optimizer.zero_grad()
-
-
-    # print(
-    #     "epoch loss:",
-    #     total_loss
-    # )
-
-
-    # --------------------
-    # Save checkpoint
-    # --------------------
-
-    save_path = f"./my-gpt2-model-epoch-{epoch}"
-
-    model.save_pretrained(
-        save_path
-    )
-
-    tokenizer.save_pretrained(
-        save_path
-    )
-
-
-    print(
-        "saved:",
-        save_path
-    )
+print(
+    "saved:",
+    save_path
+)
 
 
 print("training finished")

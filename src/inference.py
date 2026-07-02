@@ -1,46 +1,14 @@
-from transformers import (
-    AutoTokenizer,
-    AutoModelForCausalLM
+from transformers import pipeline
+
+generator = pipeline(
+    "text-generation",
+    model="Qwen/Qwen2.5-0.5B-Instruct"
 )
 
-
-model_path = "./my-gpt2-model-epoch-1"
-
-
-tokenizer = AutoTokenizer.from_pretrained(
-    model_path
+result = generator(
+    "Who is Cristiano Ronaldo?",
+    max_new_tokens=50,
+    do_sample=False,
 )
 
-model = AutoModelForCausalLM.from_pretrained(
-    model_path
-)
-
-
-model.eval()
-
-
-prompt = "sohaib"
-
-
-inputs = tokenizer(
-    prompt,
-    return_tensors="pt"
-)
-
-
-output = model.generate(
-    **inputs,
-    max_length=50,
-    do_sample=True,
-    temperature=0.8,
-    pad_token_id=tokenizer.eos_token_id
-)
-
-
-text = tokenizer.decode(
-    output[0],
-    skip_special_tokens=True
-)
-
-
-print(text)
+print(result[0]["generated_text"])
